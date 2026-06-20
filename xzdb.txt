@@ -1,0 +1,150 @@
+-- =============================================
+-- XZ Gaming — создание базы данных (SQL Server)
+-- =============================================
+
+
+IF NOT EXISTS (SELECT name FROM sys.databases WHERE name = N'XZGaming')
+BEGIN
+    CREATE DATABASE XZGaming;
+END
+GO
+
+USE XZGaming;
+GO
+
+
+
+
+IF OBJECT_ID('users', 'U') IS NULL
+CREATE TABLE users (
+    id          INT IDENTITY(1,1) PRIMARY KEY,
+    nickname    NVARCHAR(50)  NOT NULL UNIQUE,
+    email       NVARCHAR(100) NOT NULL UNIQUE,
+    password    NVARCHAR(255) NOT NULL,
+    first_name  NVARCHAR(50)  NULL,
+    last_name   NVARCHAR(50)  NULL,
+    balance     DECIMAL(10,2) NOT NULL DEFAULT 0.0,
+    created_at  DATETIME      NOT NULL DEFAULT GETDATE()
+);
+
+
+IF OBJECT_ID('computers', 'U') IS NULL
+CREATE TABLE computers (
+    id      INT IDENTITY(1,1) PRIMARY KEY,
+    number  INT NOT NULL UNIQUE,
+    status  NVARCHAR(20) NOT NULL DEFAULT 'Free'
+        CHECK (status IN ('Free','Busy','Booked','Maintenance')),
+    specs   NVARCHAR(200) NULL
+);
+
+
+IF OBJECT_ID('tariffs', 'U') IS NULL
+CREATE TABLE tariffs (
+    id              INT IDENTITY(1,1) PRIMARY KEY,
+    name            NVARCHAR(50)  NOT NULL UNIQUE,
+    price_per_hour  DECIMAL(10,2) NOT NULL,
+    description     NVARCHAR(200) NULL,
+    is_active       BIT           NOT NULL DEFAULT 1
+);
+
+
+IF OBJECT_ID('sessions', 'U') IS NULL
+CREATE TABLE sessions (
+    id          INT IDENTITY(1,1) PRIMARY KEY,
+    user_id     INT NOT NULL,
+    computer_id INT NOT NULL,
+    tariff_id   INT NOT NULL,
+    start_time  DATETIME NOT NULL,
+    end_time    DATETIME NOT NULL,
+    total_cost  DECIMAL(10,2) NOT NULL,
+    status      NVARCHAR(20) NOT NULL DEFAULT 'Active'
+        CHECK (status IN ('Active','Completed','Cancelled')),
+    created_at  DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_sessions_users FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT FK_sessions_computers FOREIGN KEY (computer_id)
+        REFERENCES computers(id) ON DELETE CASCADE,
+    CONSTRAINT FK_sessions_tariffs FOREIGN KEY (tariff_id)
+        REFERENCES tariffs(id) ON DELETE CASCADE
+);
+
+
+IF OBJECT_ID('transactions', 'U') IS NULL
+CREATE TABLE transactions (
+    id          INT IDENTITY(1,1) PRIMARY KEY,
+    user_id     INT NOT NULL,
+    amount      DECIMAL(10,2) NOT NULL,
+    type        NVARCHAR(20) NOT NULL
+        CHECK (type IN ('Deposit','SessionPayment','Refund')),
+    description NVARCHAR(200) NULL,
+    created_at  DATETIME NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_transactions_users FOREIGN KEY (user_id)
+        REFERENCES users(id) ON DELETE CASCADE
+);
+
+
+
+
+IF NOT EXISTS (SELECT 1 FROM users)
+BEGIN
+    INSERT INTO users (nickname, email, password, first_name, last_name, balance)
+    VALUES
+        ('admin', 'admin@xz.ru', 'admin', N'Админ', N'Админов', 1000.0),
+        ('user',  'user@xz.ru',  'user',  N'Юзер',  N'Юзеров',   500.0);
+END;
+
+
+IF NOT EXISTS (SELECT 1 FROM computers)
+BEGIN
+    INSERT INTO computers (number, status, specs) VALUES
+    (1,  'Free', 'i5-12400F, RTX 3060, 16GB'),
+    (2,  'Free', 'i5-12400F, RTX 3060, 16GB'),
+    (3,  'Busy', 'i7-13700K, RTX 4070, 32GB'),
+    (4,  'Free', 'i5-12400F, RTX 3060, 16GB'),
+    (5,  'Busy', 'i7-13700K, RTX 4070, 32GB'),
+    (6,  'Free', 'Ryzen 5 5600X, RX 6700XT, 16GB'),
+    (7,  'Free', 'Ryzen 5 5600X, RX 6700XT, 16GB'),
+    (8,  'Busy', 'i9-13900K, RTX 4090, 64GB'),
+    (9,  'Free', 'Ryzen 5 5600X, RX 6700XT, 16GB'),
+    (10, 'Free', 'i5-12400F, RTX 3060, 16GB'),
+    (11, 'Free', 'i7-13700K, RTX 4070, 32GB'),
+    (12, 'Free', 'Ryzen 5 5600X, RX 6700XT, 16GB');
+END;
+
+
+IF NOT EXISTS (SELECT 1 FROM tariffs)
+BEGIN
+    INSERT INTO tariffs (name, price_per_hour, description, is_active) VALUES
+    (N'Стандарт', 150.0, N'Обычный ПК, доступ ко всем играм', 1),
+    (N'VIP',      250.0, N'Мощный ПК, приоритетная поддержка', 1),
+    (N'Ночной',   100.0, N'Скидка с 23:00 до 08:00', 1);
+END;
+
+
+IF NOT EXISTS (SELECT 1 FROM sessions)
+BEGIN
+    INSERT INTO sessions (user_id, computer_id, tariff_id, start_time, end_time, total_cost, status)
+    VALUES (2, 3, 1, '2025-06-19 14:00:00', '2025-06-19 16:00:00', 300.0, 'Active');
+END;
+
+
+IF NOT EXISTS (SELECT 1 FROM transactions)
+BEGIN
+    INSERT INTO transactions (user_id, amount, type, description)
+    VALUES (2, 500.0, 'Deposit', N'Пополнение баланса');
+END;
+
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_sessions_user')
+    CREATE INDEX IX_sessions_user ON sessions(user_id);
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_sessions_computer')
+    CREATE INDEX IX_sessions_computer ON sessions(computer_id);
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_sessions_status')
+    CREATE INDEX IX_sessions_status ON sessions(status);
+
+IF NOT EXISTS (SELECT * FROM sys.indexes WHERE name = 'IX_transactions_user')
+    CREATE INDEX IX_transactions_user ON transactions(user_id);
+
+PRINT N'База данных XZGaming успешно создана и заполнена.';
